@@ -1,0 +1,10 @@
+{
+  "name": "tank-battle",
+  "version": "1.0.0",
+  "description": "联机坦克大战 - P2P双人对战",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT"
+}
