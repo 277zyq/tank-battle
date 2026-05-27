@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>坦克大战 - 联机对战</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #1a1a2e; display: flex; justify-content: center; align-items: center;
+  height: 100vh; font-family: 'Courier New', monospace; overflow: hidden;
+  user-select: none; color: #e0e0e0;
+}
+#lobby { display: flex; flex-direction: column; align-items: center; gap: 20px; }
+#lobby h1 { font-size: 42px; color: #ff6b35; text-shadow: 0 0 15px rgba(255,107,53,0.5); letter-spacing: 5px; margin-bottom: 10px; }
+#lobby .subtitle { font-size: 16px; color: #888; margin-top: -15px; margin-bottom: 10px; }
+.lobby-box { background: #16213e; border: 2px solid #333; border-radius: 16px; padding: 35px 45px; display: flex; flex-direction: column; align-items: center; gap: 18px; min-width: 400px; }
+.btn { background: #ff6b35; color: #fff; border: none; padding: 14px 50px; font-size: 18px; border-radius: 10px; cursor: pointer; font-family: inherit; letter-spacing: 2px; transition: all 0.2s; font-weight: bold; }
+.btn:hover { background: #ff8555; transform: scale(1.03); }
+.btn:disabled { background: #555; cursor: not-allowed; transform: none; }
+.btn.secondary { background: transparent; border: 2px solid #ff6b35; color: #ff6b35; }
+.btn.secondary:hover { background: rgba(255,107,53,0.1); }
+.input-row { display: flex; gap: 10px; align-items: center; }
+.input-row input { background: #0a0a1a; border: 2px solid #444; color: #ffd700; padding: 12px 16px; font-size: 20px; border-radius: 8px; width: 180px; text-align: center; font-family: inherit; letter-spacing: 6px; text-transform: uppercase; }
+.input-row input:focus { outline: none; border-color: #ff6b35; }
+.input-row input::placeholder { color: #444; letter-spacing: 1px; font-size: 14px; }
+.room-info { background: #0a0a1a; border: 2px solid #444; border-radius: 12px; padding: 16px 24px; text-align: center; display: none; }
+.room-info .room-label { font-size: 13px; color: #888; }
+.room-info .room-code { font-size: 36px; color: #ffd700; letter-spacing: 8px; font-weight: bold; cursor: pointer; }
+.room-info .room-hint { font-size: 13px; color: #666; margin-top: 4px; }
+.status-text { font-size: 14px; color: #888; min-height: 20px; }
+.status-text.connected { color: #2ecc71; } .status-text.error { color: #e74c3c; }
+.divider { display: flex; align-items: center; gap: 10px; width: 100%; color: #555; font-size: 13px; }
+.divider::before, .divider::after { content: ''; flex: 1; border-top: 1px solid #333; }
+
+#game-wrapper { display: none; flex-direction: column; align-items: center; gap: 8px; }
+.game-header { display: flex; justify-content: space-between; align-items: center; width: 780px; padding: 0 10px; }
+.game-header .p1-score, .game-header .p2-score { font-size: 18px; font-weight: bold; display: flex; align-items: center; gap: 8px; }
+.game-header .p1-score { color: #4a9eff; } .game-header .p2-score { color: #e74c3c; }
+.game-header .score-num { font-size: 32px; color: #ffd700; min-width: 30px; text-align: center; }
+.game-header .vs { font-size: 22px; color: #ff6b35; font-weight: bold; letter-spacing: 2px; }
+.game-header .target { color: #666; font-size: 13px; }
+canvas { border: 3px solid #333; background: #0a0a0a; box-shadow: 0 0 30px rgba(0,0,0,0.8); }
+.controls-row { color: #777; font-size: 13px; text-align: center; }
+.controls-row kbd { background: #333; color: #ff6b35; padding: 2px 7px; border-radius: 4px; border: 1px solid #555; font-family: inherit; }
+.overlay { display: none; position: fixed; top:0;left:0;right:0;bottom:0; background: rgba(0,0,0,0.8); justify-content: center; align-items: center; z-index: 10; }
+.overlay.active { display: flex; }
+.overlay-box { background: #16213e; border: 2px solid #ff6b35; border-radius: 16px; padding: 45px 65px; text-align: center; color: #e0e0e0; }
+.overlay-box h2 { font-size: 38px; color: #ff6b35; margin-bottom: 12px; }
+.overlay-box .detail { font-size: 18px; color: #aaa; margin-bottom: 25px; }
+.overlay-box .btn { display: inline-block; text-decoration: none; }
+</style>
+</head>
+<body>
+
+<div id="lobby">
+  <h1>坦 克 大 战</h1>
+  <div class="subtitle">— 联机对战 —</div>
+  <div class="lobby-box">
+    <button class="btn" id="btnCreate" onclick="createRoom()">创建房间</button>
+    <div class="divider">或</div>
+    <div class="input-row">
+      <input type="text" id="roomInput" placeholder="输入房间号" maxlength="50" style="width:260px;" autocomplete="off">
+      <button class="btn secondary" id="btnJoin" onclick="joinRoom()">加入</button>
+    </div>
+    <div class="status-text" id="status"></div>
+    <div class="room-info" id="roomInfo">
+      <div class="room-label">房间号（点击复制，发送给朋友）</div>
+      <div class="room-code" id="roomCode" title="点击复制"></div>
+      <div class="room-hint" id="roomHint">等待对手加入...</div>
+      <button class="btn" id="btnStart" style="display:none;margin-top:10px;" onclick="startGame()">开始对战</button>
+    </div>
+  </div>
+</div>
+
+<div id="game-wrapper">
+  <div class="game-header">
+    <div class="p1-score"><span>🔵 你</span><span class="score-num" id="myScore">0</span><span class="target">/ 5</span></div>
+    <div class="vs">VS</div>
+    <div class="p2-score"><span class="target">5 /</span><span class="score-num" id="oppScore">0</span><span>对手 🔴</span></div>
+  </div>
+  <canvas id="game" width="780" height="600"></canvas>
+  <div class="controls-row">
+    <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 移动 &nbsp;|&nbsp;
+    <kbd>空格</kbd> 射击
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="overlay-box">
+    <h2 id="overlayTitle"></h2>
+    <div class="detail" id="overlayDetail"></div>
+    <button class="btn" id="overlayBtn" onclick="backToLobby()">返回大厅</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+<script>
+// ═══════════════ Constants ═══════════════
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = 780, H = 600, TILE = 30;
+const COLS = 26, ROWS = 20;
+const DIR = { UP: 0, RIGHT: 1, DOWN: 2, LEFT: 3 };
+const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+const WIN_SCORE = 5, TANK_SIZE = TILE - 4, TANK_SPEED = 3;
+const BULLET_SPEED = 6, SHOOT_CD = 18, RESPAWN = 90;
+const STATE_IV = 50; // ms
+
+// ═══════════════ DOM ═══════════════
+const $ = id => document.getElementById(id);
+const lobby = $('lobby'), gameWrap = $('game-wrapper');
+const statusEl = $('status'), roomInfo = $('roomInfo');
+const roomCodeEl = $('roomCode'), roomHint = $('roomHint');
+const btnStart = $('btnStart'), btnCreate = $('btnCreate'), btnJoin = $('btnJoin');
+const roomInput = $('roomInput'), myScoreEl = $('myScore'), oppScoreEl = $('oppScore');
+const overlay = $('overlay'), overlayTitle = $('overlayTitle');
+const overlayDetail = $('overlayDetail'), overlayBtn = $('overlayBtn');
+
+// ═══════════════ Network ═══════════════
+let peer = null, conn = null, amHost = false, peerReady = false, gameStarted = false;
+
+function setStatus(msg, cls) { statusEl.textContent = msg; statusEl.className = 'status-text ' + (cls || ''); }
+
+function initPeer() {
+  return new Promise((resolve, reject) => {
+    if (peer) { peer.destroy(); peer = null; }
+    peer = new Peer();
+    peer.on('open', id => { peerReady = true; resolve(id); });
+    peer.on('error', err => { setStatus('连接失败: ' + err.message, 'error'); reject(err); });
+    peer.on('connection', incoming => {
+      if (conn) { incoming.close(); return; }
+      conn = incoming; amHost = true;
+      conn.on('data', onData);
+      conn.on('close', () => { if (gameStarted) onPeerLost(); });
+      setStatus('对手已加入!', 'connected');
+      roomHint.textContent = '对手已加入，准备开始!';
+      btnStart.style.display = 'inline-block';
+    });
+    peer.on('disconnected', () => { if (gameStarted) onPeerLost(); });
+  });
+}
+
+async function createRoom() {
+  btnCreate.disabled = true; setStatus('正在创建房间...');
+  try {
+    const id = await initPeer();
+    roomCodeEl.textContent = id; roomInfo.style.display = 'block';
+    roomHint.textContent = '等待对手加入...'; btnStart.style.display = 'none';
+    setStatus('房间已创建', 'connected');
+    btnJoin.disabled = true; roomInput.disabled = true;
+    document.querySelector('.divider').style.display = 'none';
+    document.querySelector('.input-row').style.display = 'none';
+    btnCreate.style.display = 'none';
+  } catch (e) { btnCreate.disabled = false; }
+}
+
+async function joinRoom() {
+  const hostId = roomInput.value.trim();
+  if (!hostId) { setStatus('请输入房间号', 'error'); return; }
+  btnJoin.disabled = true; setStatus('正在加入房间...');
+  try {
+    await initPeer();
+    conn = peer.connect(hostId, { reliable: true });
+    amHost = false;
+    conn.on('data', onData);
+    conn.on('close', () => { if (gameStarted) onPeerLost(); });
+    conn.on('open', () => {
+      setStatus('已加入房间!', 'connected');
+      roomInfo.style.display = 'block'; roomCodeEl.textContent = hostId;
+      roomHint.textContent = '已连接，等待房主开始...'; btnStart.style.display = 'none';
+      document.querySelector('.divider').style.display = 'none';
+      document.querySelector('.input-row').style.display = 'none';
+      btnCreate.style.display = 'none'; btnJoin.style.display = 'none';
+    });
+  } catch (e) { btnJoin.disabled = false; setStatus('加入失败: ' + e.message, 'error'); }
+}
+
+function send(data) { if (conn && conn.open) { try { conn.send(data); } catch(e) {} } }
+
+function onData(data) {
+  if (amHost && data.type === 'input') { remoteKeys = data.keys; return; }
+  if (!amHost) {
+    if (data.type === 'state') applyState(data);
+    else if (data.type === 'game_start') { myIndex = data.playerIndex; initGameClient(data.map); }
+    else if (data.type === 'win') { winner = data.winner; gameStarted = false; showResult(); }
+  }
+}
+
+function onPeerLost() {
+  gameStarted = false;
+  showOverlay('对手断开连接', '你的对手离开了游戏', '返回大厅');
+}
+
+// ═══════════════ Game State ═══════════════
+const MAP_1V1 = [
+  '##########################',
+  '#............##..........#',
+  '#.####.#####.##.#####.##.#',
+  '#.####.#####....#####.##.#',
+  '#.####.##########.....##.#',
+  '#........................#',
+  '#.##..####..####..####.###',
+  '#.##................##.###',
+  '#.....##..........##.....#',
+  '#.....##..........##.....#',
+  '#####.##....##....##.#####',
+  '#####.##....##....##.#####',
+  '#.........##..##.........#',
+  '#.........##..##.........#',
+  '#.#####.............#####.#',
+  '#.#####..#########..#####.#',
+  '#........................#',
+  '#.......#.........#......#',
+  '#.......#.........#......#',
+  '###########.....###########',
+];
+
+let map = [], players = [null, null], bullets = [], particles = [];
+let scores = [0, 0], keys = {}, shootCD = [0, 0], myIndex = -1;
+let lastState = 0, winner = -1, remoteKeys = {}, mapChanges = [];
+
+function loadMap(data) {
+  map = [];
+  for (let r = 0; r < ROWS; r++) {
+    map[r] = [];
+    for (let c = 0; c < COLS; c++) {
+      const ch = (data[r] || '')[c] || '#';
+      map[r][c] = (ch === '#') ? 1 : (ch === 'S') ? 2 : 0;
+    }
+  }
+}
+
+function makeTank(x, y, dir, color) {
+  return { x, y, dir, color, alive: true, respawn: 0, sx: x, sy: y };
+}
+
+function rects(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+
+function spawnParts(x, y, color) {
+  for (let i = 0; i < 10; i++) {
+    particles.push({ x, y, color, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 4, life: 1, decay: 0.03 + Math.random() * 0.05 });
+  }
+}
+
+function updateScoreUI() {
+  const m = myIndex;
+  myScoreEl.textContent = (m >= 0) ? scores[m] : scores[0];
+  oppScoreEl.textContent = (m >= 0) ? scores[1 - m] : scores[1];
+}
+
+// ═══════════════ Game Init ═══════════════
+function initGameHost() {
+  loadMap(MAP_1V1);
+  players[0] = makeTank(4 * TILE, (ROWS - 3) * TILE, DIR.UP, '#4a9eff');
+  players[1] = makeTank((COLS - 5) * TILE, 2 * TILE, DIR.DOWN, '#e74c3c');
+  bullets = []; particles = []; scores = [0, 0]; shootCD = [0, 0];
+  winner = -1; mapChanges = [];
+  updateScoreUI();
+}
+
+function initGameClient(mapData) {
+  loadMap(mapData || MAP_1V1);
+  players[0] = makeTank(4 * TILE, (ROWS - 3) * TILE, DIR.UP, '#4a9eff');
+  players[1] = makeTank((COLS - 5) * TILE, 2 * TILE, DIR.DOWN, '#e74c3c');
+  bullets = []; particles = []; scores = [0, 0]; winner = -1;
+  shootCD = [0, 0];
+  lobby.style.display = 'none'; gameWrap.style.display = 'flex';
+  gameStarted = true; lastState = 0;
+  updateScoreUI();
+}
+
+function startGame() {
+  if (!conn || !conn.open) return;
+  amHost = true; myIndex = 0;
+  initGameHost();
+  lobby.style.display = 'none'; gameWrap.style.display = 'flex';
+  gameStarted = true; lastState = 0;
+  send({ type: 'game_start', playerIndex: 1, map: MAP_1V1 });
+}
+
+// ═══════════════ Host Engine ═══════════════
+function hostUpdate() {
+  if (winner >= 0) return;
+  mapChanges = [];
+
+  updateTank(0, localKeys());
+  updateTank(1, remoteKeys);
+
+  for (const b of bullets) {
+    if (!b.alive) continue;
+    b.x += DX[b.dir] * BULLET_SPEED; b.y += DY[b.dir] * BULLET_SPEED;
+    if (b.x < 0 || b.y < 0 || b.x > W || b.y > H) { b.alive = false; continue; }
+    const c = Math.floor(b.x / TILE), r = Math.floor(b.y / TILE);
+    if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+      if (map[r][c] === 1) {
+        map[r][c] = 0; mapChanges.push([r, c, 0]);
+        b.alive = false; spawnParts(c * TILE + TILE / 2, r * TILE + TILE / 2, '#cc8833'); continue;
+      }
+      if (map[r][c] === 2) { b.alive = false; spawnParts(b.x, b.y, '#888'); continue; }
+    }
+    const tgt = players[1 - b.owner];
+    if (tgt && tgt.alive && rects({ x: b.x - 3, y: b.y - 3, w: 6, h: 6 }, { x: tgt.x, y: tgt.y, w: TILE, h: TILE })) {
+      b.alive = false; tgt.alive = false; tgt.respawn = RESPAWN;
+      spawnParts(tgt.x + TILE / 2, tgt.y + TILE / 2, tgt.color);
+      scores[b.owner]++; updateScoreUI();
+      if (scores[b.owner] >= WIN_SCORE) winner = b.owner;
+    }
+  }
+  bullets = bullets.filter(b => b.alive);
+  particles = particles.filter(p => { p.life -= p.decay; p.x += p.vx; p.y += p.vy; return p.life > 0; });
+
+  // Respawn
+  for (let i = 0; i < 2; i++) {
+    const p = players[i];
+    if (!p.alive && p.respawn > 0) {
+      p.respawn--;
+      if (p.respawn <= 0) {
+        const other = players[1 - i];
+        if (!other || !other.alive || !rects({ x: p.sx, y: p.sy, w: TILE, h: TILE }, { x: other.x, y: other.y, w: TILE, h: TILE })) {
+          p.alive = true; p.x = p.sx; p.y = p.sy; p.dir = i === 0 ? DIR.UP : DIR.DOWN;
+        } else { p.respawn = 30; }
+      }
+    }
+  }
+}
+
+function updateTank(idx, k) {
+  const t = players[idx];
+  if (!t || !t.alive) return;
+  if (shootCD[idx] > 0) shootCD[idx]--;
+
+  let d = t.dir, moved = false;
+  if (k.up) { d = DIR.UP; moved = tryMove(t, d); }
+  else if (k.down) { d = DIR.DOWN; moved = tryMove(t, d); }
+  else if (k.left) { d = DIR.LEFT; moved = tryMove(t, d); }
+  else if (k.right) { d = DIR.RIGHT; moved = tryMove(t, d); }
+  t.dir = d;
+
+  if (k.shoot && shootCD[idx] <= 0) {
+    const bx = t.x + TILE / 2 + DX[t.dir] * (TILE / 2 + 2) - 3;
+    const by = t.y + TILE / 2 + DY[t.dir] * (TILE / 2 + 2) - 3;
+    bullets.push({ x: bx, y: by, dir: t.dir, owner: idx, alive: true });
+    shootCD[idx] = SHOOT_CD;
+  }
+}
+
+function tryMove(t, dir) {
+  const nx = t.x + DX[dir] * TANK_SPEED, ny = t.y + DY[dir] * TANK_SPEED;
+  if (nx < 0 || ny < 0 || nx + TILE > W || ny + TILE > H) return false;
+  const m = 3;
+  for (const [cx, cy] of [[nx + m, ny + m], [nx + TILE - m, ny + m], [nx + m, ny + TILE - m], [nx + TILE - m, ny + TILE - m]]) {
+    const cc = Math.floor(cx / TILE), rr = Math.floor(cy / TILE);
+    if (rr >= 0 && rr < ROWS && cc >= 0 && cc < COLS && (map[rr][cc] === 1 || map[rr][cc] === 2)) return false;
+  }
+  const o = players[1 - players.indexOf(t)];
+  if (o && o.alive && rects({ x: nx, y: ny, w: TILE, h: TILE }, { x: o.x, y: o.y, w: TILE, h: TILE })) return false;
+  t.x = nx; t.y = ny; return true;
+}
+
+function localKeys() {
+  return {
+    up: !!(keys['ArrowUp'] || keys['KeyW']),
+    down: !!(keys['ArrowDown'] || keys['KeyS']),
+    left: !!(keys['ArrowLeft'] || keys['KeyA']),
+    right: !!(keys['ArrowRight'] || keys['KeyD']),
+    shoot: !!(keys['Space'] || keys['KeyJ']),
+  };
+}
+
+// ═══════════════ Guest: Apply State ═══════════════
+function applyState(data) {
+  players[0] = data.p0; players[1] = data.p1;
+  bullets = data.bullets; particles = data.particles || [];
+  scores = data.scores;
+  if (data.mapChanges) for (const [r, c, v] of data.mapChanges) map[r][c] = v;
+  updateScoreUI();
+  if (data.winner >= 0) { winner = data.winner; gameStarted = false; showResult(); }
+}
+
+// ═══════════════ Render ═══════════════
+function drawMap() {
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const x = c * TILE, y = r * TILE;
+      if (map[r][c] === 1) {
+        ctx.fillStyle = '#b5651d'; ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = '#8b4513';
+        ctx.fillRect(x + 1, y + 1, TILE / 2 - 2, TILE / 2 - 2);
+        ctx.fillRect(x + TILE / 2 + 1, y + 1, TILE / 2 - 2, TILE / 2 - 2);
+        ctx.fillRect(x + 1, y + TILE / 2 + 1, TILE / 2 - 2, TILE / 2 - 2);
+        ctx.fillRect(x + TILE / 2 + 1, y + TILE / 2 + 1, TILE / 2 - 2, TILE / 2 - 2);
+      } else if (map[r][c] === 2) {
+        ctx.fillStyle = '#666'; ctx.fillRect(x, y, TILE, TILE);
+        ctx.fillStyle = '#888'; ctx.fillRect(x + 3, y + 3, TILE - 6, TILE - 6);
+        ctx.fillStyle = '#555'; ctx.fillRect(x + 6, y + 6, TILE - 12, TILE - 12);
+      }
+    }
+  }
+}
+
+function drawTank(t, isMe) {
+  if (!t || !t.alive) return;
+  const cx = t.x + TILE / 2, cy = t.y + TILE / 2;
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate((t.dir * Math.PI) / 2);
+  ctx.fillStyle = t.color;
+  ctx.fillRect(-TANK_SIZE / 2, -TANK_SIZE / 2, TANK_SIZE, TANK_SIZE);
+  ctx.fillStyle = '#111';
+  ctx.fillRect(-TANK_SIZE / 2 - 3, -TANK_SIZE / 2, 4, TANK_SIZE);
+  ctx.fillRect(TANK_SIZE / 2 - 1, -TANK_SIZE / 2, 4, TANK_SIZE);
+  ctx.fillStyle = '#ccc';
+  ctx.fillRect(-3, -TANK_SIZE / 2 - 8, 6, 14);
+  ctx.restore();
+  if (isMe) {
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 11px "Courier New"'; ctx.textAlign = 'center';
+    ctx.fillText('YOU', cx, t.y - 4); ctx.textAlign = 'start';
+  }
+}
+
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#0f0f0f'; ctx.lineWidth = 0.5;
+  for (let x = 0; x <= W; x += TILE) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += TILE) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  drawMap();
+  for (const b of bullets) {
+    if (!b.alive) continue;
+    const mine = b.owner === myIndex;
+    ctx.fillStyle = mine ? '#ffd700' : '#ff4444';
+    ctx.shadowColor = mine ? '#ffd700' : '#ff4444';
+    ctx.shadowBlur = 6; ctx.fillRect(b.x, b.y, 6, 6); ctx.shadowBlur = 0;
+  }
+  for (const p of particles) { ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color; ctx.fillRect(p.x - 2, p.y - 2, 4, 4); }
+  ctx.globalAlpha = 1;
+
+  if (myIndex === 0) { drawTank(players[0], true); drawTank(players[1], false); }
+  else { drawTank(players[0], false); drawTank(players[1], true); }
+
+  if (winner >= 0) {
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = winner === myIndex ? '#ffd700' : '#e74c3c';
+    ctx.font = 'bold 52px "Courier New"'; ctx.textAlign = 'center';
+    ctx.fillText(winner === myIndex ? '你赢了!' : '你输了', W / 2, H / 2);
+    ctx.textAlign = 'start';
+  }
+}
+
+// ═══════════════ Game Loop ═══════════════
+function gameLoop(ts) {
+  requestAnimationFrame(gameLoop);
+  if (!gameStarted) return;
+
+  if (amHost) {
+    hostUpdate();
+    if (ts - lastState > STATE_IV) {
+      lastState = ts;
+      send({
+        type: 'state',
+        p0: pState(players[0]), p1: pState(players[1]),
+        bullets: bullets.filter(b => b.alive).map(b => ({ x: b.x, y: b.y, dir: b.dir, owner: b.owner })),
+        particles: particles.map(p => ({ x: p.x, y: p.y, color: p.color, life: p.life })),
+        scores: [...scores], mapChanges, winner
+      });
+      if (winner >= 0) { send({ type: 'win', winner }); gameStarted = false; showResult(); }
+    }
+  } else {
+    send({ type: 'input', keys: localKeys() });
+  }
+  render();
+}
+
+function pState(t) {
+  return t ? { x: t.x, y: t.y, dir: t.dir, color: t.color, alive: t.alive } : null;
+}
+
+// ═══════════════ UI ═══════════════
+function showResult() {
+  const m = myIndex;
+  showOverlay(winner === m ? '你赢了!' : '你输了', scores[m] + ' - ' + scores[1 - m], '返回大厅');
+}
+
+function showOverlay(title, detail, btnText) {
+  overlayTitle.textContent = title; overlayDetail.textContent = detail;
+  overlayBtn.textContent = btnText; overlay.classList.add('active');
+}
+
+function backToLobby() {
+  gameStarted = false; winner = -1;
+  overlay.classList.remove('active'); gameWrap.style.display = 'none'; lobby.style.display = 'flex';
+  btnCreate.style.display = 'inline-block'; btnCreate.disabled = false;
+  btnJoin.style.display = 'inline-block'; btnJoin.disabled = false;
+  roomInput.disabled = false; roomInput.value = '';
+  roomInfo.style.display = 'none'; btnStart.style.display = 'none';
+  document.querySelector('.divider').style.display = 'flex';
+  document.querySelector('.input-row').style.display = 'flex';
+  setStatus('');
+  if (conn) { try { conn.close(); } catch(e) {}; conn = null; }
+  if (peer) { try { peer.destroy(); } catch(e) {}; peer = null; }
+  peerReady = false; amHost = false;
+  keys = {}; remoteKeys = {};
+}
+
+roomCodeEl.addEventListener('click', () => {
+  const code = roomCodeEl.textContent;
+  if (!code) return;
+  navigator.clipboard.writeText(code).then(() => {
+    roomHint.textContent = '已复制! 发送给朋友';
+    setTimeout(() => { roomHint.textContent = '等待对手加入...'; }, 2000);
+  }).catch(() => {});
+});
+
+// ═══════════════ Input ═══════════════
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// ═══════════════ Kickoff ═══════════════
+loadMap(MAP_1V1);
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
